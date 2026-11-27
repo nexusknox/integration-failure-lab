@@ -21,6 +21,7 @@ SERVICES = {
     "gateway": "ifl.gateway.app",
     "receiver": "ifl.receiver.app",
     "users": "ifl.users.app",
+    "webhooks": "ifl.webhooks.app",
 }
 
 
