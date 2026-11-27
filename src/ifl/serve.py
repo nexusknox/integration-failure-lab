@@ -18,6 +18,7 @@ from ifl.common.logs import configure_logging, log_event
 
 SERVICES = {
     "auth": "ifl.auth.app",
+    "gateway": "ifl.gateway.app",
     "users": "ifl.users.app",
 }
 
