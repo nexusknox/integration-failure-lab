@@ -1,5 +1,7 @@
 # Integration Failure Lab
 
+[![CI](https://github.com/nexusknox/integration-failure-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/nexusknox/integration-failure-lab/actions/workflows/ci.yml)
+
 A small multi-service system built to **reproduce, investigate and fix** realistic integration
 failures: expired credentials, bad payloads, database outages, webhook retries, missing
 configuration and timeout misconfiguration.
@@ -105,8 +107,8 @@ What has actually been run, and where:
 | Full test suite on the minimum Python | **148 passed** | local Linux, Python 3.11.18, PostgreSQL 16.15 |
 | Compose PostgreSQL init script (roles, isolation) | verified | local PostgreSQL 16, same `psql` invocation |
 | Smoke script | pass | against locally started service processes |
-| Docker image build, Compose stack, Compose smoke test | **not yet verified** | container registries were unreachable from the development environment; the `compose` CI job is the first real run |
-| GitHub Actions | **not yet run** | |
+| GitHub Actions, all five jobs (`static`, `tests` on 3.11 / 3.12 / 3.13, `compose`) | **pass** | [run 45972947522](https://github.com/nexusknox/integration-failure-lab/actions/runs/45972947522) on commit `ab82c8d`, ubuntu-24.04 |
+| Docker image build, Compose stack healthy (`up --wait`), Compose smoke test, scenario 05 exit code 78 on Compose | **pass** | `compose` job of the same run; the first time Docker was exercised, since container registries were unreachable from the development environment |
 
 ## Known limitations
 
