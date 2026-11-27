@@ -36,12 +36,16 @@ Variant B starts `users` with each of three wrong URLs.
    Here it is `auth`, not `users`: the gateway introspects the token before calling users, and
    both share the database server. The first service to touch the dead dependency reports it.
 2. **Why?** Ask the service's readiness endpoint. It gives a classified reason, never raw
-   exception text (which can contain hostnames and usernames):
+   exception text (which can contain hostnames and usernames). Real output with the database
+   stopped:
 
    ```json
    {"status": "not_ready", "service": "users",
-    "checks": {"database": {"status": "error", "latency_ms": 2004.1, "reason": "connection_refused"}}}
+    "checks": {"database": {"status": "error", "latency_ms": 1501.11, "reason": "connection_refused"}}}
    ```
+
+   The 1.5 s latency is the readiness check's own pool timeout; the direct probe that follows
+   it is what yields `connection_refused`.
 
    | `reason` | Meaning | Likely cause |
    |----------|---------|--------------|
@@ -51,10 +55,11 @@ Variant B starts `users` with each of three wrong URLs.
    | `dns_failure` | hostname does not resolve | wrong host, missing DNS entry |
    | `pool_exhausted` | database reachable, pool saturated | slow queries or a connection leak, not an outage |
 
-3. **Is the configuration right?** `/diagnostics/config` shows the URL with the password masked:
+3. **Is the configuration right?** `/diagnostics/config` shows the URL with the password
+   masked (real output; the port and database name are per test run):
 
    ```json
-   {"variable": "USERS_DATABASE_URL", "value": "postgresql://postgres:***@127.0.0.1:41207/users_3f2a9c1d",
+   {"variable": "USERS_DATABASE_URL", "value": "postgresql://postgres:***@127.0.0.1:59279/users_296d8f2e69",
     "secret": true, "source": "environment"}
    ```
 
