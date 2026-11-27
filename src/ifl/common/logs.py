@@ -84,6 +84,10 @@ def configure_logging(service: str, level: str = "INFO") -> None:
         uv.propagate = True
     # Access logging is done by CorrelationIdMiddleware so that it carries the correlation ID.
     logging.getLogger("uvicorn.access").disabled = True
+    # httpx logs every request at INFO; our own events already record upstream calls with
+    # more context, so keep only its warnings.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 
 def log_event(
