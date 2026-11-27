@@ -1,0 +1,12 @@
+# Scenario 04: the receiver processes, then acknowledges after 1.5 s; the sender times out at
+# 1 s. With RECEIVER_IDEMPOTENT=false (default here) one event is processed three times.
+# Apply the reference fix with: RECEIVER_IDEMPOTENT=true docker compose ... up
+services:
+  receiver:
+    environment:
+      RECEIVER_PROCESS_DELAY_MS: "1500"
+      RECEIVER_IDEMPOTENT: ${RECEIVER_IDEMPOTENT:-false}
+  webhooks:
+    environment:
+      WEBHOOKS_DELIVERY_TIMEOUT_SECONDS: "1.0"
+      WEBHOOKS_MAX_ATTEMPTS: "3"

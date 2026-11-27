@@ -1,0 +1,7 @@
+# Scenario 03 (variant B): users is deployed with last quarter's database password.
+# Its readiness reports reason=authentication_failed. Variant A (outage) needs no override:
+#   docker compose stop postgres ; docker compose start postgres
+services:
+  users:
+    environment:
+      USERS_DATABASE_URL: postgresql://users_svc:last-quarters-password@postgres:5432/users

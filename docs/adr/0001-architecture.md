@@ -63,8 +63,10 @@ Choices inside that topology:
 - Tests start real processes and a throwaway PostgreSQL cluster, so the integration suite is
   slower than a mocked one (seconds, not milliseconds) but exercises real failure modes.
 - Internal endpoints (`/auth/introspect`, `/events`, `/subscriptions`) carry no service-to-service
-  authentication. They are reachable only on the internal network; Compose publishes only the
-  gateway port. This is a documented limitation, not a production design.
+  authentication. Compose binds every service port to `127.0.0.1` only, so they are reachable
+  from the developer's machine for investigation but not from the network. This is a
+  documented limitation of a lab, not a production design: production would expose only the
+  gateway and authenticate service-to-service calls (mTLS or signed service tokens).
 - `users` publishes events with a best-effort HTTP call after its transaction commits. If
   `webhooks` is down the event is lost (a dual-write problem). A transactional outbox is the
   known fix and is listed as future work rather than implemented.

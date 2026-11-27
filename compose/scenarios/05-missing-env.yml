@@ -1,0 +1,6 @@
+# Scenario 05: the token pepper is defined but empty (a common templating failure). auth
+# exits with code 78 and one config.invalid line: docker compose logs auth
+services:
+  auth:
+    environment:
+      AUTH_TOKEN_PEPPER: ""

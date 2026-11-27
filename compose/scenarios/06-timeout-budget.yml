@@ -1,0 +1,10 @@
+# Scenario 06: users is slowed by 3 s (FAULT INJECTION) and the gateway waits up to 10 s,
+# longer than a typical 2 s client deadline. Apply the fix with:
+#   GATEWAY_UPSTREAM_TIMEOUT_SECONDS=1 docker compose ... up
+services:
+  users:
+    environment:
+      USERS_FAULT_LATENCY_MS: "3000"
+  gateway:
+    environment:
+      GATEWAY_UPSTREAM_TIMEOUT_SECONDS: ${GATEWAY_UPSTREAM_TIMEOUT_SECONDS:-10}

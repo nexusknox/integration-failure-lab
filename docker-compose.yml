@@ -1,0 +1,106 @@
+# Integration Failure Lab: the full stack.
+#
+#   docker compose up --build --wait
+#   docker compose -f docker-compose.yml -f compose/scenarios/04-webhook-retries.yml up --build --wait
+#
+# All values below are LAB DEFAULTS, safe only on a developer machine. Override them through
+# the environment or a .env file (never committed). Ports are bound to 127.0.0.1 only.
+
+x-service: &service
+  build: .
+  image: integration-failure-lab:local
+  restart: "no"
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+x-healthcheck: &healthcheck
+  interval: 2s
+  timeout: 3s
+  retries: 30
+  start_period: 2s
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres-lab-password}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:-auth-lab-password}
+      USERS_DB_PASSWORD: ${USERS_DB_PASSWORD:-users-lab-password}
+      WEBHOOKS_DB_PASSWORD: ${WEBHOOKS_DB_PASSWORD:-webhooks-lab-password}
+    volumes:
+      - ./compose/postgres/init-databases.sh:/docker-entrypoint-initdb.d/10-init-databases.sh:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      <<: *healthcheck
+
+  auth:
+    <<: *service
+    command: ["auth", "--port", "8001"]
+    environment:
+      AUTH_DATABASE_URL: postgresql://auth_svc:${AUTH_DB_PASSWORD:-auth-lab-password}@postgres:5432/auth
+      AUTH_TOKEN_PEPPER: ${AUTH_TOKEN_PEPPER:-lab-only-token-pepper-change-me}
+      AUTH_TOKEN_TTL_SECONDS: ${AUTH_TOKEN_TTL_SECONDS:-900}
+      AUTH_DIAGNOSTICS_TOKEN: ${DIAGNOSTICS_TOKEN:-lab-diagnostics-token}
+    ports: ["127.0.0.1:8001:8001"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health/ready', timeout=2)"]
+      <<: *healthcheck
+
+  receiver:
+    <<: *service
+    command: ["receiver", "--port", "8004"]
+    environment:
+      RECEIVER_SIGNING_SECRET: ${WEBHOOK_SIGNING_SECRET:-lab-only-webhook-signing-secret}
+      RECEIVER_DIAGNOSTICS_TOKEN: ${DIAGNOSTICS_TOKEN:-lab-diagnostics-token}
+    ports: ["127.0.0.1:8004:8004"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8004/health/ready', timeout=2)"]
+      <<: *healthcheck
+
+  webhooks:
+    <<: *service
+    command: ["webhooks", "--port", "8003"]
+    environment:
+      WEBHOOKS_DATABASE_URL: postgresql://webhooks_svc:${WEBHOOKS_DB_PASSWORD:-webhooks-lab-password}@postgres:5432/webhooks
+      WEBHOOKS_SIGNING_SECRET: ${WEBHOOK_SIGNING_SECRET:-lab-only-webhook-signing-secret}
+      WEBHOOKS_DIAGNOSTICS_TOKEN: ${DIAGNOSTICS_TOKEN:-lab-diagnostics-token}
+    ports: ["127.0.0.1:8003:8003"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8003/health/ready', timeout=2)"]
+      <<: *healthcheck
+
+  users:
+    <<: *service
+    command: ["users", "--port", "8002"]
+    environment:
+      USERS_DATABASE_URL: postgresql://users_svc:${USERS_DB_PASSWORD:-users-lab-password}@postgres:5432/users
+      USERS_WEBHOOKS_URL: http://webhooks:8003
+      USERS_DIAGNOSTICS_TOKEN: ${DIAGNOSTICS_TOKEN:-lab-diagnostics-token}
+    ports: ["127.0.0.1:8002:8002"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health/ready', timeout=2)"]
+      <<: *healthcheck
+
+  gateway:
+    <<: *service
+    command: ["gateway", "--port", "8000"]
+    depends_on:
+      auth:
+        condition: service_started
+      users:
+        condition: service_started
+    environment:
+      GATEWAY_AUTH_URL: http://auth:8001
+      GATEWAY_USERS_URL: http://users:8002
+      GATEWAY_UPSTREAM_TIMEOUT_SECONDS: ${GATEWAY_UPSTREAM_TIMEOUT_SECONDS:-5}
+      GATEWAY_DIAGNOSTICS_TOKEN: ${DIAGNOSTICS_TOKEN:-lab-diagnostics-token}
+    ports: ["127.0.0.1:8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=2)"]
+      <<: *healthcheck
+
+volumes:
+  pgdata:
