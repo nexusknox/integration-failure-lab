@@ -2,13 +2,8 @@
 
 from __future__ import annotations
 
-import itertools
-import time
 import uuid
-from collections.abc import Mapping
-from datetime import datetime
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -16,60 +11,15 @@ from ifl.common.settings import ConfigError, load_settings
 from ifl.webhooks.app import Settings as WebhookSettings
 from tests.support.postgres import PostgresCluster
 from tests.support.services import HTTP as http
-from tests.support.stack import Stack
+from tests.support.webhooks import (
+    attempt_gaps,
+    make_stack,
+    publish,
+    received,
+    wait_for_delivery,
+)
 
 pytestmark = pytest.mark.integration
-
-
-def make_stack(
-    postgres: PostgresCluster,
-    log_dir: Path,
-    receiver: Mapping[str, str] | None = None,
-    webhooks: Mapping[str, str] | None = None,
-    services: tuple[str, ...] = ("receiver", "webhooks"),
-) -> Stack:
-    stack = Stack(
-        postgres,
-        log_dir,
-        services=services,
-        overrides={"receiver": dict(receiver or {}), "webhooks": dict(webhooks or {})},
-    ).start()
-    resp = http.post(
-        f"{stack['webhooks'].url}/subscriptions",
-        json={"url": f"{stack['receiver'].url}/webhooks", "event_types": ["user.created"]},
-    )
-    assert resp.status_code == 201, resp.text
-    return stack
-
-
-def publish(stack: Stack, event_id: str | None = None, **headers: str) -> dict[str, Any]:
-    body: dict[str, Any] = {"type": "user.created", "data": {"email": "x@example.com"}}
-    if event_id:
-        body["id"] = event_id
-    resp = http.post(f"{stack['webhooks'].url}/events", json=body, headers=headers)
-    assert resp.status_code == 202, resp.text
-    return dict(resp.json())
-
-
-def wait_for_delivery(stack: Stack, status: str, timeout: float = 20.0) -> dict[str, Any]:
-    deadline = time.monotonic() + timeout
-    items: list[dict[str, Any]] = []
-    while time.monotonic() < deadline:
-        items = http.get(f"{stack['webhooks'].url}/deliveries").json()["items"]
-        if items and items[0]["status"] == status:
-            detail = http.get(f"{stack['webhooks'].url}/deliveries/{items[0]['id']}").json()
-            return dict(detail)
-        time.sleep(0.2)
-    raise AssertionError(f"no delivery reached {status!r}: {items}")
-
-
-def received(stack: Stack) -> dict[str, Any]:
-    return dict(http.get(f"{stack['receiver'].url}/webhooks/received").json())
-
-
-def _gaps(history: list[dict[str, Any]]) -> list[float]:
-    times = [datetime.fromisoformat(a["started_at"]) for a in history]
-    return [(b - a).total_seconds() for a, b in itertools.pairwise(times)]
 
 
 def test_user_creation_reaches_subscriber_with_same_correlation_id(
@@ -109,7 +59,7 @@ def test_transient_failures_are_retried_with_backoff(
         assert [a["outcome"] for a in delivery["history"]] == ["retry", "retry", "success"]
         assert [a["status_code"] for a in delivery["history"]] == [500, 500, 200]
         # base 0.2 s: attempt 1 waits 0.1-0.2 s, attempt 2 waits 0.2-0.4 s.
-        gaps = _gaps(delivery["history"])
+        gaps = attempt_gaps(delivery["history"])
         assert gaps[0] >= 0.1 and gaps[1] >= 0.2
         assert len(stack["webhooks"].find_logs("webhook.retry_scheduled")) == 2
     finally:
@@ -130,7 +80,7 @@ def test_retry_after_is_honoured(postgres: PostgresCluster, service_logs: Path) 
         publish(stack)
         delivery = wait_for_delivery(stack, "succeeded")
         # Without Retry-After the first backoff would be at most 0.2 s.
-        assert _gaps(delivery["history"])[0] >= 0.95
+        assert attempt_gaps(delivery["history"])[0] >= 0.95
     finally:
         stack.stop()
 

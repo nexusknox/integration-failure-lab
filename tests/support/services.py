@@ -99,6 +99,12 @@ class ServiceProcess:
             self.proc.kill()
             self.proc.wait(timeout=5)
 
+    def kill(self) -> None:
+        """SIGKILL: no graceful shutdown, as in a crash or OOM kill."""
+        if self.proc is not None and self.proc.poll() is None:
+            self.proc.kill()
+            self.proc.wait(timeout=5)
+
     def log_text(self) -> str:
         return self.log_path.read_text(errors="replace") if self.log_path.exists() else ""
 
