@@ -38,6 +38,12 @@ def redact(value: Any) -> Any:
     return value
 
 
+def _json_default(value: Any) -> str:
+    if isinstance(value, datetime):
+        return value.isoformat()
+    return str(value)
+
+
 class JsonFormatter(logging.Formatter):
     def __init__(self, service: str) -> None:
         super().__init__()
@@ -62,7 +68,7 @@ class JsonFormatter(logging.Formatter):
         if record.exc_info:
             payload["exc_type"] = record.exc_info[0].__name__ if record.exc_info[0] else None
             payload["exc"] = self.formatException(record.exc_info)
-        return json.dumps(payload, default=str, ensure_ascii=False)
+        return json.dumps(payload, default=_json_default, ensure_ascii=False)
 
 
 def configure_logging(service: str, level: str = "INFO") -> None:

@@ -119,7 +119,13 @@ class Database:
             # A short timeout abandons the retry chain; the next waiting request (a handler,
             # the readiness check or the migration loop) starts a fresh one at a 1 s delay.
             reconnect_timeout=reconnect_timeout_s,
-            kwargs={"connect_timeout": connect_timeout_s, "application_name": f"ifl-{service}"},
+            kwargs={
+                "connect_timeout": connect_timeout_s,
+                "application_name": f"ifl-{service}",
+                # Timestamps in API responses and logs are always UTC, whatever the server's
+                # default zone is.
+                "options": "-c TimeZone=UTC",
+            },
             name=f"ifl-{service}",
         )
         self.migrated = asyncio.Event()

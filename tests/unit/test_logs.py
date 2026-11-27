@@ -69,3 +69,10 @@ def test_log_event_emits_one_json_line(capsys: pytest.CaptureFixture[str]) -> No
     lines = capsys.readouterr().err.strip().splitlines()
     assert len(lines) == 1
     assert json.loads(lines[0])["user_id"] == "42"
+
+
+def test_datetimes_are_iso_8601() -> None:
+    from datetime import UTC, datetime
+
+    out = _format({"expires_at": datetime(2026, 11, 27, 8, 0, tzinfo=UTC)})
+    assert out["expires_at"] == "2026-11-27T08:00:00+00:00"
