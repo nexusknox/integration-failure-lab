@@ -38,3 +38,10 @@ def postgres(tmp_path_factory: pytest.TempPathFactory) -> Iterator[PostgresClust
 @pytest.fixture
 def fresh_db(postgres: PostgresCluster) -> str:
     return postgres.create_database(f"t_{uuid.uuid4().hex[:12]}")
+
+
+@pytest.fixture
+def service_logs(tmp_path: Path) -> Path:
+    path = tmp_path / "service-logs"
+    path.mkdir()
+    return path
