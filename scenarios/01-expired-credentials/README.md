@@ -73,7 +73,7 @@ The reference client, [`ifl.client.GatewayClient`](../../src/ifl/client.py):
 
 ```python
 with GatewayClient("http://localhost:8000", "batch_job", password) as client:
-    client.request("GET", "/api/users")   # logs in, refreshes and retries as needed
+    client.request("GET", "/api/users")  # logs in, refreshes and retries as needed
 ```
 
 ## Verification
