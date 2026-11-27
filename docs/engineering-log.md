@@ -33,3 +33,16 @@ for problems in the lab's own code.
   readiness and the migration loop, never per request.
 - **Guards:** `test_classify_real_connection_failures`,
   `test_saturated_pool_is_reported_as_exhausted_not_as_database_down`.
+
+## 3. Startup errors disclosed the length of a rejected secret
+
+- **Found by:** reading the real output captured for scenario 05.
+- **Symptom:** a too-short `AUTH_TOKEN_PEPPER` produced
+  `"Value should have at least 16 items after validation, not 8"` in the startup log.
+- **Root cause:** `load_settings` already dropped the submitted value, but passed Pydantic's
+  message through unchanged, and that message describes the value.
+- **Fix:** for `SecretStr` fields, keep the error type (`too_short`) and replace the message
+  with `"Invalid secret value (details withheld)"`. Non-secret fields keep Pydantic's message,
+  which is useful there.
+- **Guards:** `tests/unit/test_settings_and_health.py::test_too_short_secret_reported_without_echoing_it`
+  and `test_non_secret_fields_keep_pydantic_messages`.
