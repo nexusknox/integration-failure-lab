@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy
+
+  tests:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    env:
+      # Fail instead of skipping if the PostgreSQL server binaries are missing.
+      IFL_REQUIRE_POSTGRES: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Ensure PostgreSQL server binaries
+        run: |
+          if ! ls /usr/lib/postgresql/*/bin/initdb >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y postgresql
+          fi
+          ls /usr/lib/postgresql/*/bin/initdb
+      - run: pip install -e ".[dev]"
+      - run: pytest -ra
+
+  compose:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install httpx
+      - run: docker compose build
+      - name: Start the stack and wait for every healthcheck
+        run: docker compose up -d --wait --wait-timeout 120
+      - name: Smoke test (user -> webhook with correlation ID)
+        run: python scripts/smoke.py
+      - name: Scenario 05 on Compose (empty secret must exit 78)
+        run: |
+          code=0
+          docker compose -f docker-compose.yml -f compose/scenarios/05-missing-env.yml \
+            run --rm --no-deps auth auth --port 8001 > scenario05.log 2>&1 || code=$?
+          cat scenario05.log
+          test "$code" -eq 78
+          grep -q '"event": "config.invalid"' scenario05.log
+          grep -q 'AUTH_TOKEN_PEPPER' scenario05.log
+      - name: Service logs
+        if: always()
+        run: docker compose logs --no-color
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
