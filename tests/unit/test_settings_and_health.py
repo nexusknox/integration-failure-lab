@@ -54,6 +54,17 @@ def test_too_short_secret_reported_without_echoing_it(monkeypatch: pytest.Monkey
     assert info.value.problems[0]["variable"] == "DEMO_SIGNING_SECRET"
     assert info.value.problems[0]["problem"] == "too_short"
     assert "tiny-s3cret" not in str(info.value.problems)
+    # Pydantic's own message would say "... not 11", leaking the secret's length.
+    assert info.value.problems[0]["message"] == "Invalid secret value (details withheld)"
+
+
+def test_non_secret_fields_keep_pydantic_messages(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEMO_DATABASE_URL", "postgresql://x@db/demo")
+    monkeypatch.setenv("DEMO_SIGNING_SECRET", "0123456789abcdef-secret")
+    monkeypatch.setenv("DEMO_TIMEOUT_SECONDS", "soon")
+    with pytest.raises(ConfigError) as info:
+        load_settings(DemoSettings, "demo")
+    assert info.value.problems[0]["message"].startswith("Input should be a valid number")
 
 
 def test_load_settings_or_exit_prints_structured_error_and_exits_78(

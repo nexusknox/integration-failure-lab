@@ -7,7 +7,7 @@ Each service subclasses :class:`BaseServiceSettings` with its own ``env_prefix``
 
 from __future__ import annotations
 
-from typing import Any, Literal, TypeVar
+from typing import Any, Literal, TypeVar, get_args
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import SecretStr, ValidationError
@@ -41,11 +41,21 @@ class ConfigError(Exception):
         super().__init__(f"{service}: invalid configuration ({names})")
 
 
+def _is_secret_field(settings_cls: type[BaseServiceSettings], field: str) -> bool:
+    info = settings_cls.model_fields.get(field)
+    if info is None:
+        return False
+    annotation = info.annotation
+    return annotation is SecretStr or SecretStr in get_args(annotation)
+
+
 def load_settings(settings_cls: type[S], service: str) -> S:
     """Instantiate settings from the environment or raise :class:`ConfigError`.
 
     The error lists each offending variable with Pydantic's error type and message. The
-    submitted value is deliberately left out: it may be a secret.
+    submitted value is deliberately left out: it may be a secret. For secret fields the
+    message is replaced too, because Pydantic's messages can describe the value (for example
+    "at least 16 items ..., not 8" reveals a rejected secret's length).
     """
     try:
         return settings_cls()
@@ -53,11 +63,14 @@ def load_settings(settings_cls: type[S], service: str) -> S:
         problems = []
         for err in exc.errors(include_input=False, include_url=False):
             field = str(err["loc"][0]) if err["loc"] else "?"
+            message = err["msg"]
+            if _is_secret_field(settings_cls, field) and err["type"] != "missing":
+                message = "Invalid secret value (details withheld)"
             problems.append(
                 {
                     "variable": settings_cls.env_name(field),
                     "problem": err["type"],
-                    "message": err["msg"],
+                    "message": message,
                 }
             )
         raise ConfigError(service, problems) from None
